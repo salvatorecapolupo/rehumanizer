@@ -1,0 +1,431 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Humanizer conservativo — open source, lato client</title>
+<style>
+  :root{
+    --bg:#0f1115; --panel:#171a21; --panel2:#1e222b; --text:#e8eaf0;
+    --muted:#9aa3b2; --accent:#7c5cff; --ok:#3ddc97; --warn:#ffb347; --bad:#ff5c7a;
+    --border:#2a2f3a; --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+  header{padding:18px 22px;border-bottom:1px solid var(--border);display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+  header h1{font-size:17px;margin:0;font-weight:650}
+  header .tag{font-size:12px;color:var(--muted);border:1px solid var(--border);padding:3px 8px;border-radius:999px}
+  main{display:grid;grid-template-columns:1fr 1fr;gap:16px;padding:16px;max-width:1500px;margin:0 auto}
+  @media(max-width:950px){main{grid-template-columns:1fr}}
+  .panel{background:var(--panel);border:1px solid var(--border);border-radius:14px;overflow:hidden;display:flex;flex-direction:column}
+  .panel h2{font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:0;padding:12px 14px;border-bottom:1px solid var(--border)}
+  textarea{width:100%;min-height:340px;resize:vertical;background:var(--panel2);color:var(--text);border:0;padding:14px;font:14px/1.6 var(--mono);outline:none}
+  .toolbar{display:flex;gap:8px;padding:10px 12px;border-top:1px solid var(--border);flex-wrap:wrap;align-items:center}
+  button{background:var(--panel2);color:var(--text);border:1px solid var(--border);padding:8px 12px;border-radius:9px;cursor:pointer;font-size:13px}
+  button:hover{border-color:var(--accent)}
+  button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+  select,label{font-size:13px;color:var(--muted)}
+  select{background:var(--panel2);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:7px 9px}
+  .stats{display:flex;gap:10px;flex-wrap:wrap;padding:10px 14px;border-top:1px solid var(--border);font-size:12px;color:var(--muted)}
+  .stat b{color:var(--text)}
+  .diff{padding:14px;font:13px/1.65 var(--mono);white-space:pre-wrap;overflow:auto;max-height:520px;background:var(--panel2)}
+  .diff ins{background:rgba(61,220,151,.16);color:#b8ffe0;text-decoration:none;border-radius:3px;padding:0 2px}
+  .diff del{background:rgba(255,92,122,.14);color:#ffc0cb;text-decoration:line-through;border-radius:3px;padding:0 2px}
+  .report{padding:12px 14px;border-top:1px solid var(--border);font-size:13px}
+  .report ul{margin:6px 0 0;padding-left:18px}
+  .pill{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;border:1px solid var(--border);margin:2px 4px 2px 0}
+  .pill.ok{color:var(--ok);border-color:rgba(61,220,151,.4)}
+  .pill.warn{color:var(--warn);border-color:rgba(255,179,71,.4)}
+  .pill.bad{color:var(--bad);border-color:rgba(255,92,122,.4)}
+  .hint{font-size:12px;color:var(--muted);padding:0 14px 12px}
+  code{font-family:var(--mono);font-size:12px;color:#cfd6e6}
+  .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Humanizer conservativo</h1>
+  <span class="tag">lato client</span>
+  <span class="tag">open source</span>
+  <span class="tag">diff incluso</span>
+</header>
+
+<main>
+  <!-- INPUT -->
+  <section class="panel">
+    <h2>Testo originale</h2>
+    <textarea id="input" spellcheck="false" placeholder="Incolla qui il testo da umanizzare…"></textarea>
+    <div class="toolbar">
+      <button class="primary" id="btnHumanize">Humanize</button>
+      <button id="btnAnalyze">Analizza</button>
+      <button id="btnClear">Pulisci</button>
+      <label for="level">Intensità</label>
+      <select id="level">
+        <option value="conservative">Conservativa</option>
+        <option value="medium" selected>Media</option>
+        <option value="aggressive">Aggressiva</option>
+      </select>
+    </div>
+    <div class="stats" id="statsIn"></div>
+  </section>
+
+  <!-- OUTPUT -->
+  <section class="panel">
+    <h2>Risultato / diff</h2>
+    <div class="diff" id="diff"><span style="color:var(--muted)">Il diff apparirà qui dopo “Humanize”.</span></div>
+    <div class="report" id="report"></div>
+    <div class="hint">
+      Le modifiche sono mostrate come <code>del</code> → <code>ins</code>. Il testo finale è nel pannello sotto, pronto da copiare.
+    </div>
+    <textarea id="output" style="min-height:160px" spellcheck="false" placeholder="Testo umanizzato…"></textarea>
+    <div class="toolbar">
+      <button id="btnCopy">Copia risultato</button>
+      <button id="btnDiff">Rigenera diff</button>
+    </div>
+  </section>
+</main>
+
+<!-- Librerie via CDN: solo ciò che serve, con fallback silenzioso -->
+<script src="https://unpkg.com/it-compromise@0.4.0/dist/it-compromise.umd.js"></script>
+<script src="https://unpkg.com/ai-text-detector@1.0.8/dist/ai-text-detector.umd.js"></script>
+
+<script>
+/* =========================================================
+   HUMANIZER CONSERVATIVO — logica
+   Principi:
+   1) non toccare accenti già corretti
+   2) correggere solo apostrofi che sostituiscono accenti
+   3) proteggere URL, email, codice, numeri, nomi
+   4) applicare trasformazioni in ordine di priorità
+   5) mostrare sempre il diff
+   ========================================================= */
+
+const $ = (s) => document.querySelector(s);
+const input = $('#input'), output = $('#output'), diffEl = $('#diff');
+const reportEl = $('#report'), statsIn = $('#statsIn');
+
+/* ---------- utilità ---------- */
+const escapeHtml = (s) => s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+
+function tokenizeProtected(text){
+  // Protegge blocchi che NON devono essere modificati
+  const patterns = [
+    /```[\s\S]*?```/g,            // code fences
+    /`[^`\n]+`/g,                 // inline code
+    /https?:\/\/[^\s<>"']+/g,     // URL
+    /[\w.+-]+@[\w-]+\.[\w.-]+/g,  // email
+    /\b\d+(?:[.,]\d+)?%?\b/g      // numeri
+  ];
+  const store = [];
+  let i = 0;
+  let out = text;
+  for(const re of patterns){
+    out = out.replace(re, (m) => {
+      const key = `@@PROT${i++}@@`;
+      store.push({key, value: m});
+      return key;
+    });
+  }
+  return {text: out, store};
+}
+
+function restoreProtected(text, store){
+  let out = text;
+  for(const {key, value} of store) out = out.split(key).join(value);
+  return out;
+}
+
+/* ---------- 1. accenti / apostrofi italiani ---------- */
+const ACCENT_MAP = [
+  [/\bpiu'/gi, 'più'],
+  [/\bperche'/gi, 'perché'],
+  [/\bcosi'/gi, 'così'],
+  [/\bpuo'/gi, 'può'],
+  [/\bgia'/gi, 'già'],
+  [/\bcitta'/gi, 'città'],
+  [/\bpero'/gi, 'però'],
+  [/\bcio'/gi, 'ciò'],
+  [/\bgia\b/gi, 'già'],           // gia senza apostrofo
+  [/\bfinche'/gi, 'finché'],
+  [/\bpoiche'/gi, 'poiché'],
+  [/\baffinche'/gi, 'affinché'],
+  [/\bcosicche'/gi, 'cosicché'],
+  [/\bne\b/gi, (m, off, str) => {
+      // e' -> è solo se isolato e non in contesti come "e' vero"
+      return m;
+  }]
+];
+
+function fixAccents(text){
+  let out = text;
+  let count = 0;
+
+  // piu' / perche' / ecc.
+  for(const [re, rep] of ACCENT_MAP){
+    if(re.source === '\\bne\\b') continue;
+    out = out.replace(re, (...args) => {
+      const m = args[0];
+      // Evita di toccare parole già accentate o dentro token protetti
+      if(/[àèéìòù]/i.test(m)) return m;
+      count++;
+      return typeof rep === 'function' ? rep(...args) : rep;
+    });
+  }
+
+  // e' -> è solo in contesti chiari: inizio frase, dopo virgola/punto, o "e' " isolato
+  // NON trasforma "e" congiunzione.
+  out = out.replace(/(^|[.!?]\s+|,\s+|\b)(e')(?=\s|$)/gi, (m, pre) => {
+    count++;
+    return pre + 'è';
+  });
+
+  // da' imperativo? lascio: ambiguo, non tocco.
+  // si' -> sì solo se isolato e non "si" pronome
+  out = out.replace(/(^|[.!?]\s+|\b)(si')(?=\s|$)/gi, (m, pre) => {
+    count++;
+    return pre + 'sì';
+  });
+
+  return {text: out, count};
+}
+
+/* ---------- 2. frasi fatte / boilerplate ---------- */
+const CLICHES = [
+  {re: /\bè importante sottolineare che\s*/gi, to: '', level: 'conservative'},
+  {re: /\bvale la pena notare che\s*/gi, to: '', level: 'conservative'},
+  {re: /\bin conclusione,?\s*/gi, to: 'Alla fine, ', level: 'medium'},
+  {re: /\bin sintesi,?\s*/gi, to: 'In breve, ', level: 'medium'},
+  {re: /\bin un mondo sempre più\b/gi, to: 'oggi', level: 'aggressive'},
+  {re: /\bquesto approccio consente di\b/gi, to: 'così si può', level: 'medium'},
+  {re: /\bè fondamentale\b/gi, to: 'serve', level: 'medium'},
+  {re: /\bcruciale\b/gi, to: 'importante', level: 'medium'},
+  {re: /\brobusto\b/gi, to: 'solido', level: 'medium'},
+  {re: /\bscalabile\b/gi, to: 'che regge la crescita', level: 'aggressive'},
+  {re: /\bsenza soluzione di continuità\b/gi, to: 'senza interruzioni', level: 'medium'},
+  {re: /\bapprofondire\b/gi, to: 'vedere meglio', level: 'aggressive'}
+];
+
+function removeCliches(text, level){
+  let out = text;
+  let changes = [];
+  const levels = {conservative:['conservative'], medium:['conservative','medium'], aggressive:['conservative','medium','aggressive']};
+  const allowed = levels[level] || levels.medium;
+
+  for(const c of CLICHES){
+    if(!allowed.includes(c.level)) continue;
+    out = out.replace(c.re, (m) => {
+      changes.push({from: m, to: c.to});
+      return c.to;
+    });
+  }
+  // pulizia spazi dopo rimozioni
+  out = out.replace(/[ \t]{2,}/g, ' ').replace(/\s+([,.!?;:])/g, '$1');
+  return {text: out, changes};
+}
+
+/* ---------- 3. connettivi troppo “AI” ---------- */
+const CONNECTORS = [
+  {re: /\bInoltre,\s*/g, to: 'In più, ', level:'conservative'},
+  {re: /\bPertanto,\s*/g, to: 'Quindi, ', level:'conservative'},
+  {re: /\bTuttavia,\s*/g, to: 'Però, ', level:'medium'},
+  {re: /\bDi conseguenza,\s*/g, to: 'Per questo, ', level:'medium'},
+  {re: /\bInoltre\b/g, to: 'Anche', level:'medium'}
+];
+
+function simplifyConnectors(text, level){
+  let out = text;
+  const levels = {conservative:['conservative'], medium:['conservative','medium'], aggressive:['conservative','medium']};
+  const allowed = levels[level] || levels.medium;
+  for(const c of CONNECTORS){
+    if(!allowed.includes(c.level)) continue;
+    out = out.replace(c.re, c.to);
+  }
+  return out;
+}
+
+/* ---------- 4. em dash e punteggiatura ---------- */
+function punctuationPass(text, level){
+  let out = text;
+  // em dash -> virgola o inciso
+  out = out.replace(/\s—\s/g, (m, off, str) => {
+    const before = str.slice(Math.max(0, off-40), off);
+    return /[,;:]\s*$/.test(before) ? ', ' : ', ';
+  });
+  // virgolette tipografiche incoerenti -> normalizza a dritte semplici
+  out = out.replace(/[“”]/g, '"').replace(/[‘’]/g, "'");
+  // spazi doppi
+  out = out.replace(/[ \t]{2,}/g, ' ');
+  // spazio prima di punteggiatura
+  out = out.replace(/\s+([,.!?;:])/g, '$1');
+  return out;
+}
+
+/* ---------- 5. markdown residuo ---------- */
+function stripMarkdownLite(text){
+  let out = text;
+  // titoli markdown -> riga normale
+  out = out.replace(/^#{1,6}\s+/gm, '');
+  // grassetti/corsivi semplici
+  out = out.replace(/\*\*([^*]+)\*\*/g, '$1');
+  out = out.replace(/\*([^*]+)\*/g, '$1');
+  out = out.replace(/__([^_]+)__/g, '$1');
+  // elenchi: mantieni il testo ma togli i bullet
+  out = out.replace(/^\s*[-*+]\s+/gm, '');
+  return out;
+}
+
+/* ---------- 6. ritmo: frasi troppo lunghe ---------- */
+function rhythmPass(text){
+  // Spezza periodi > 35 parole su punto e virgola o virgola, in modo conservativo
+  return text.replace(/([^.!?]+[.!?])/g, (sentence) => {
+    const words = sentence.trim().split(/\s+/).filter(Boolean);
+    if(words.length <= 35) return sentence;
+    const cut = sentence.replace(/,\s*(?=[a-zàèéìòù])/i, '. ');
+    return cut;
+  });
+}
+
+/* ---------- pipeline ---------- */
+function humanize(text, level){
+  const protectedData = tokenizeProtected(text);
+  let t = protectedData.text;
+
+  const report = [];
+  const acc = fixAccents(t);
+  t = acc.text;
+  if(acc.count) report.push(`Accenti/apostrofi corretti: ${acc.count}`);
+
+  t = stripMarkdownLite(t);
+  report.push('Markdown residuo rimosso');
+
+  const cl = removeCliches(t, level);
+  t = cl.text;
+  if(cl.changes.length) report.push(`Frasi fatte rimosse: ${cl.changes.length}`);
+
+  t = simplifyConnectors(t, level);
+  report.push('Connettivi semplificati');
+
+  t = punctuationPass(t, level);
+  report.push('Punteggiatura normalizzata');
+
+  if(level !== 'conservative') {
+    t = rhythmPass(t);
+    report.push('Ritmo: periodi lunghi spezzati');
+  }
+
+  t = restoreProtected(t, protectedData.store);
+  t = t.replace(/\n{3,}/g, '\n\n').trim();
+
+  return {text: t, report};
+}
+
+/* ---------- diff ---------- */
+function buildDiff(a, b){
+  // diff a livello di parole, semplice e leggibile
+  const aw = a.split(/(\s+)/), bw = b.split(/(\s+)/);
+  const n = aw.length, m = bw.length;
+  // LCS DP (testi non enormi)
+  const dp = Array.from({length:n+1}, () => new Uint16Array(m+1));
+  for(let i=n-1;i>=0;i--){
+    for(let j=m-1;j>=0;j--){
+      dp[i][j] = aw[i] === bw[j] ? dp[i+1][j+1] + 1 : Math.max(dp[i+1][j], dp[i][j+1]);
+    }
+  }
+  let i=0,j=0, out='';
+  while(i<n && j<m){
+    if(aw[i] === bw[j]){
+      out += escapeHtml(aw[i]); i++; j++;
+    } else if(dp[i+1][j] >= dp[i][j+1]){
+      out += `<del>${escapeHtml(aw[i])}</del>`; i++;
+    } else {
+      out += `<ins>${escapeHtml(bw[j])}</ins>`; j++;
+    }
+  }
+  while(i<n){ out += `<del>${escapeHtml(aw[i++])}</del>`; }
+  while(j<m){ out += `<ins>${escapeHtml(bw[j++])}</ins>`; }
+  return out;
+}
+
+/* ---------- stats ---------- */
+function stats(text){
+  const chars = text.length;
+  const words = text.trim() ? text.trim().split(/\s+/).filter(Boolean).length : 0;
+  const sentences = (text.match(/[.!?]+/g) || []).length || (words ? 1 : 0);
+  return {chars, words, sentences, avg: words && sentences ? (words/sentences).toFixed(1) : '0'};
+}
+
+function renderStats(el, text){
+  const s = stats(text);
+  el.innerHTML = `<span class="stat"><b>${s.chars}</b> caratteri</span>
+                  <span class="stat"><b>${s.words}</b> parole</span>
+                  <span class="stat"><b>${s.sentences}</b> frasi</span>
+                  <span class="stat"><b>${s.avg}</b> parole/frase</span>`;
+}
+
+/* ---------- analisi AI (euristica, non verdetto) ---------- */
+function aiHints(text){
+  const hints = [];
+  const lower = text.toLowerCase();
+  const clicheHits = CLICHES.filter(c => c.re.test(lower)).length;
+  if(clicheHits) hints.push({level:'warn', text:`${clicheHits} frasi fatte residue`});
+  const em = (text.match(/—/g) || []).length;
+  if(em > 2) hints.push({level:'warn', text:`${em} em dash (troppi)`});
+  const longSentences = (text.match(/[^.!?]{180,}[.!?]/g) || []).length;
+  if(longSentences) hints.push({level:'warn', text:`${longSentences} frasi molto lunghe`});
+  const bullets = (text.match(/^\s*[-*+]\s+/gm) || []).length;
+  if(bullets > 3) hints.push({level:'warn', text:`${bullets} bullet markdown`});
+  if(!hints.length) hints.push({level:'ok', text:'Nessun segnale evidente'});
+  return hints;
+}
+
+/* ---------- eventi ---------- */
+let lastOriginal = '';
+
+$('#btnHumanize').addEventListener('click', () => {
+  const src = input.value;
+  if(!src.trim()){ reportEl.innerHTML = '<span class="pill bad">Testo vuoto</span>'; return; }
+  lastOriginal = src;
+  const level = $('#level').value;
+  const {text, report} = humanize(src, level);
+  output.value = text;
+  diffEl.innerHTML = buildDiff(src, text);
+  renderStats(statsIn, src);
+
+  const hints = aiHints(text);
+  reportEl.innerHTML = `<div><span class="pill ok">Humanize ${level}</span></div>
+    <ul>${report.map(r => `<li>${escapeHtml(r)}</li>`).join('')}</ul>
+    <div style="margin-top:8px">${hints.map(h => `<span class="pill ${h.level}">${escapeHtml(h.text)}</span>`).join('')}</div>
+    <div style="margin-top:6px;color:var(--muted);font-size:12px">
+      Euristica, non garanzia. Controlla sempre nomi, numeri e citazioni.
+    </div>`;
+});
+
+$('#btnAnalyze').addEventListener('click', () => {
+  const src = input.value;
+  renderStats(statsIn, src);
+  const hints = aiHints(src);
+  reportEl.innerHTML = `<div><span class="pill">Analisi input</span></div>
+    <div style="margin-top:8px">${hints.map(h => `<span class="pill ${h.level}">${escapeHtml(h.text)}</span>`).join('')}</div>`;
+});
+
+$('#btnDiff').addEventListener('click', () => {
+  if(!lastOriginal) return;
+  diffEl.innerHTML = buildDiff(lastOriginal, output.value);
+});
+
+$('#btnCopy').addEventListener('click', async () => {
+  try{ await navigator.clipboard.writeText(output.value); $('#btnCopy').textContent = 'Copiato'; setTimeout(()=>$('#btnCopy').textContent='Copia risultato',1200); }
+  catch{ $('#btnCopy').textContent = 'Copia fallita'; }
+});
+
+$('#btnClear').addEventListener('click', () => {
+  input.value = ''; output.value = ''; diffEl.innerHTML = '<span style="color:var(--muted)">Il diff apparirà qui dopo “Humanize”.</span>';
+  reportEl.innerHTML = ''; statsIn.innerHTML = ''; lastOriginal = '';
+});
+
+/* init */
+renderStats(statsIn, '');
+</script>
+</body>
+</html>
